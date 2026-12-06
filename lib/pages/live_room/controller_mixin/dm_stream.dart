@@ -78,19 +78,75 @@ mixin _LiveDMStreamMixin
     messages.addOnly(msg);
   }
 
+  List<DanmakuContentPart>? _buildDanmakuParts(
+    String msg,
+    BaseEmote? uemote,
+    Map<String, BaseEmote>? emots,
+  ) {
+    if (uemote != null && uemote.url.isNotEmpty) {
+      return [
+        DanmakuContentPart.image(
+          uemote.url.http2https,
+          fallbackText: msg,
+          aspectRatio: uemote.aspectRatio,
+          scale: 1.5,
+        ),
+      ];
+    }
+    if (emots == null || emots.isEmpty) {
+      return null;
+    }
+    final keys = emots.keys.where((k) => k.isNotEmpty).toList()
+      ..sort((a, b) => b.length.compareTo(a.length));
+    if (keys.isEmpty) {
+      return null;
+    }
+    final regExp = RegExp(keys.map(RegExp.escape).join('|'));
+    final parts = <DanmakuContentPart>[];
+    bool hasImage = false;
+    msg.splitMapJoin(
+      regExp,
+      onMatch: (match) {
+        final key = match[0]!;
+        final emote = emots[key];
+        if (emote != null && emote.url.isNotEmpty) {
+          hasImage = true;
+          parts.add(
+            DanmakuContentPart.image(
+              emote.url.http2https,
+              fallbackText: key,
+              aspectRatio: emote.aspectRatio,
+              scale: 1.3,
+            ),
+          );
+        } else {
+          parts.add(DanmakuContentPart.text(key));
+        }
+        return '';
+      },
+      onNonMatch: (nonMatchStr) {
+        if (nonMatchStr.isNotEmpty) {
+          parts.add(DanmakuContentPart.text(nonMatchStr));
+        }
+        return '';
+      },
+    );
+    return hasImage ? parts : null;
+  }
+
   @pragma('vm:notify-debugger-on-exception')
   void _danmakuListener(dynamic obj) {
     try {
       // logger.i(' 原始弹幕消息 ======> ${jsonEncode(obj)}');
       switch (obj['cmd']) {
-        case 'DANMU_MSG':
+        case final String cmd when cmd.startsWith('DANMU_MSG'):
           final info = obj['info'];
           final first = info[0];
           final content = first[15];
           final user = content['user'];
           // final midHash = first[7];
           final uid = user['uid'] as int;
-          final msg = info[1];
+          final String msg = info[1].toString();
           if (isBlocked(msg, uid)) {
             return;
           }
@@ -98,7 +154,27 @@ mixin _LiveDMStreamMixin
           final name = user['base']['name'];
           BaseEmote? uemote;
           if (first[13] case Map<String, dynamic> map) {
-            uemote = BaseEmote.fromJson(map);
+            final parsed = BaseEmote.fromJson(map);
+            if (parsed.url.isNotEmpty) {
+              uemote = parsed;
+            }
+          }
+          Map<String, BaseEmote>? emots;
+          if (extra['emots'] case Map<String, dynamic> map when map.isNotEmpty) {
+            final parsed = <String, BaseEmote>{};
+            for (final entry in map.entries) {
+              if (entry.key.isNotEmpty && entry.value is Map<String, dynamic>) {
+                final emote = BaseEmote.fromJson(
+                  entry.value as Map<String, dynamic>,
+                );
+                if (emote.url.isNotEmpty) {
+                  parsed[entry.key] = emote;
+                }
+              }
+            }
+            if (parsed.isNotEmpty) {
+              emots = parsed;
+            }
           }
           final checkInfo = info[9];
           final liveExtra = LiveDanmaku(
@@ -116,13 +192,12 @@ mixin _LiveDMStreamMixin
               name: extra['reply_uname'],
             );
           }
+          final parts = _buildDanmakuParts(msg, uemote, emots);
           addDm(
             DanmakuMsg(
               name: name,
               text: msg,
-              emots: (extra['emots'] as Map<String, dynamic>?)?.map(
-                (k, v) => MapEntry(k, BaseEmote.fromJson(v)),
-              ),
+              emots: emots,
               uemote: uemote,
               extra: liveExtra,
               reply: reply,
@@ -138,6 +213,7 @@ mixin _LiveDMStreamMixin
               type: DmUtils.getPosition(extra['mode']),
               // extra['send_from_me'] is invalid
               selfSend: isMainLogin && uid == mid,
+              parts: parts,
               extra: liveExtra,
             ),
           );

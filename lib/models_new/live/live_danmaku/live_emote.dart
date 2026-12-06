@@ -4,11 +4,12 @@ class BaseEmote {
   late double width;
   late double height;
   late final isOfficial = emoticonUnique.startsWith('official_');
+  double get aspectRatio => width > 0 && height > 0 ? width / height : 1.0;
 
   BaseEmote.fromJson(Map<String, dynamic> json) {
-    url = json['url'];
-    emoticonUnique = json['emoticon_unique'];
-    width = (json['width'] as num).toDouble();
+    url = (json['url'] as String?) ?? '';
+    emoticonUnique = (json['emoticon_unique'] as String?) ?? '';
+    width = (json['width'] as num?)?.toDouble() ?? 20.0;
     height = (json['height'] as num?)?.toDouble() ?? width;
   }
 

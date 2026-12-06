@@ -1155,6 +1155,7 @@ class _LiveDanmakuState extends State<LiveDanmaku> {
           },
           option: option,
           size: widget.size,
+          imageProviderBuilder: CachedNetworkImageProvider.new,
         ),
       ),
     );

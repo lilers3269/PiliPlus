@@ -247,7 +247,7 @@ class LiveRoomChatPanel extends StatelessWidget {
 
   InlineSpan _buildMsg(double devicePixelRatio, DanmakuMsg obj) {
     final uemote = obj.uemote;
-    if (uemote != null) {
+    if (uemote != null && uemote.url.isNotEmpty) {
       // "room_{{room_id}}_{{int}}" , "upower_[{{emote}}]" , "official_{{int}}"
       final double width, height;
       if (uemote.isOfficial) {
@@ -266,8 +266,19 @@ class LiveRoomChatPanel extends StatelessWidget {
       );
     }
     final emots = obj.emots;
-    if (emots != null) {
-      RegExp regExp = RegExp(emots.keys.map(RegExp.escape).join('|'));
+    if (emots != null && emots.isNotEmpty) {
+      final keys = emots.keys.where((k) => k.isNotEmpty).toList()
+        ..sort((a, b) => b.length.compareTo(a.length));
+      if (keys.isEmpty) {
+        return TextSpan(
+          text: obj.text,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 14,
+          ),
+        );
+      }
+      RegExp regExp = RegExp(keys.map(RegExp.escape).join('|'));
       final List<InlineSpan> spanChildren = <InlineSpan>[];
       obj.text.splitMapJoin(
         regExp,
